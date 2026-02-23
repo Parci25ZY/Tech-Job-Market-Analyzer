@@ -1,9 +1,11 @@
 # Tech Job Market Analyzer
-
 Una aplicación Full-Stack diseñada para analizar las tendencias del mercado laboral tecnológico. Extrae, limpia y visualiza datos reales de ofertas de trabajo para descubrir cuáles son las habilidades más demandadas y mejor pagadas.
 
 ## AI-Assisted Development
 Este repositorio incluye configuración de Agentes de IA personalizados (ver carpeta `.agent/skills/`). Estas "skills" contienen el contexto y las reglas de negocio utilizadas para generar componentes de React y lógica de Django manteniendo un estándar de código limpio e interfaces consistentes.
+
+## Link de Kaggle - Dataset
+https://www.kaggle.com/datasets/lukebarousse/data-analyst-job-postings-google-search
 
 ## Tecnologías Utilizadas
 

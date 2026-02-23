@@ -11,6 +11,15 @@ __pycache__/
 db.sqlite3
 
 # =========================
+# Datos Crudos y Archivos Pesados
+# =========================
+*.csv
+*.xlsx
+*.json
+*data/raw_jobs.csv
+
+
+# =========================
 # Frontend (Node.js / Next.js)
 # =========================
 frontend/node_modules/
