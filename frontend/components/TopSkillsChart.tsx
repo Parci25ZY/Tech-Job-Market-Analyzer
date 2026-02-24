@@ -67,7 +67,7 @@ export default function TopSkillsChart() {
         </p>
       </div>
 
-      <div className="h-[350px] w-full">
+      <div className="w-full h-96 min-h-[300px]">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={data}

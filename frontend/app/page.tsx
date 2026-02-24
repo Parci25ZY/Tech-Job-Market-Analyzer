@@ -1,8 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import TopSkillsChart from '../components/TopSkillsChart';
+
+/**
+ * DESIGN DIRECTION: Cyber-Industrial Terminal (Dark Mode)
+ * DFII Score: 14
+ * 
+ * IMPROVEMENTS (Post-QA Review):
+ * - Error state with visual feedback
+ * - "Load More" infinite scroll pagination (cursor-based via next URL)
+ * - Fixed useEffect dependency to prevent search spam
+ * - Disabled button while loading to prevent duplicate requests
+ * - Removed Hydration-unsafe date initialization
+ */
 
 interface Job {
   id: number;
@@ -18,56 +30,80 @@ interface Job {
 export default function Home() {
   const [ofertas, setOfertas] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ count: 0, date: new Date().toLocaleDateString() });
-  
+  const [error, setError] = useState<string | null>(null);
+  const [syncDate, setSyncDate] = useState('SYNCING...');
+
   // Search & Filter States
   const [searchTerm, setSearchTerm] = useState('');
   const [isRemote, setIsRemote] = useState(false);
-  
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 20;
 
-  const fetchJobs = useCallback((page = 1) => {
+  // Infinite Scroll Pagination
+  const [nextPageUrl, setNextPageUrl] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [totalCount, setTotalCount] = useState(0);
+
+  const fetchJobs = () => {
     setLoading(true);
-    let url = `http://127.0.0.1:8000/api/list/?page=${page}&`;
+    setError(null);
+
+    let url = `${process.env.NEXT_PUBLIC_API_URL}/api/list/?`;
     if (searchTerm) url += `q=${encodeURIComponent(searchTerm)}&`;
     if (isRemote) url += `remote=true`;
 
     fetch(url)
       .then((res) => {
-        if (!res.ok) throw new Error('Network response was not ok');
+        if (!res.ok) throw new Error('Error en la respuesta del servidor');
         return res.json();
       })
       .then((data) => {
         setOfertas(data.results || []);
-        setStats(prev => ({ ...prev, count: data.count || 0 }));
+        setNextPageUrl(data.next);
+        setTotalCount(data.count || 0);
         setLoading(false);
-        setCurrentPage(page);
       })
-      .catch((error) => {
-        console.error("Error conectando a Django:", error);
+      .catch((err) => {
+        console.error("CRITICAL_FETCH_ERROR:", err);
+        setError("CONNECTION_FAILURE: No se pudo conectar con el servidor. Verifica tu conexión o intenta más tarde.");
         setLoading(false);
       });
-  }, [searchTerm, isRemote]);
+  };
 
+  const loadMoreJobs = () => {
+    if (!nextPageUrl) return;
+
+    setLoadingMore(true);
+    fetch(nextPageUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error('Error cargando más datos');
+        return res.json();
+      })
+      .then((data) => {
+        setOfertas((prev) => {
+          const nuevosTrabajos = data.results || [];
+          const combinados = [...prev, ...nuevosTrabajos];
+          const unicos = Array.from(new Map(combinados.map(job => [job.id, job])).values());
+          
+          return unicos;
+        });
+        
+        setNextPageUrl(data.next);
+        setLoadingMore(false);
+      })
+      .catch((err) => {
+        console.error("STREAM_LOAD_ERROR:", err);
+        setLoadingMore(false);
+      });
+  };
+
+  // Only runs once on mount — search is triggered by the button
   useEffect(() => {
-    fetchJobs(1);
-    // Reset to page 1 when search or filters change
-  }, [searchTerm, isRemote, fetchJobs]);
+    fetchJobs();
+    setSyncDate(new Date().toLocaleDateString());
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchJobs(1);
-  };
-
-  const totalPages = Math.ceil(stats.count / pageSize);
-
-  const handlePageChange = (newPage: number) => {
-    if (newPage >= 1 && newPage <= totalPages) {
-      fetchJobs(newPage);
-      window.scrollTo({ top: document.getElementById('data-feed')?.offsetTop ? document.getElementById('data-feed')!.offsetTop - 100 : 0, behavior: 'smooth' });
-    }
+    fetchJobs();
   };
 
   return (
@@ -86,7 +122,7 @@ export default function Home() {
                 Job Market <span className="text-[#00FFB2]">Analyzer</span>
               </h1>
               <p className="font-mono text-[10px] text-[#63636E] uppercase tracking-widest mt-1">
-                System Status: <span className="text-[#00FFB2] animate-pulse">Operational_v2.0</span>
+                System Status: <span className="text-[#00FFB2] animate-pulse">Operational_v2.1</span>
               </p>
             </div>
           </div>
@@ -94,12 +130,12 @@ export default function Home() {
           <div className="flex items-center gap-6 font-mono text-[11px] text-[#63636E]">
             <div className="flex flex-col items-end">
               <span className="uppercase">Data_Points</span>
-              <span className="text-[#E0E0E6]">{stats.count} ACTIVE_OFFERS</span>
+              <span className="text-[#E0E0E6]">{totalCount} ACTIVE_OFFERS</span>
             </div>
             <div className="w-px h-8 bg-[#1F1F22]"></div>
             <div className="flex flex-col items-end">
               <span className="uppercase">Last_Sync</span>
-              <span className="text-[#E0E0E6]">{stats.date}</span>
+              <span className="text-[#E0E0E6]">{syncDate}</span>
             </div>
           </div>
         </div>
@@ -121,7 +157,7 @@ export default function Home() {
               tendencias salariales y oportunidades de crecimiento en el sector IT.
             </p>
 
-            {/* SEARCH FORM INTEGRATED INTO HERO */}
+            {/* SEARCH FORM */}
             <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-4 items-stretch max-w-4xl p-1 bg-[#131316] border border-[#1F1F22] rounded-sm">
               <div className="flex-1 relative flex items-center px-4 py-3 bg-[#0A0A0B] border border-[#1F1F22]">
                 <span className="text-[#00FFB2] font-mono text-xs mr-3 select-none">SEARCH_&gt;</span>
@@ -149,9 +185,10 @@ export default function Home() {
 
               <button 
                 type="submit"
-                className="px-8 py-3 bg-[#00FFB2] text-black font-black uppercase text-xs tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+                disabled={loading}
+                className="px-8 py-3 bg-[#00FFB2] text-black font-black uppercase text-xs tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
               >
-                EXECUTE_SEARCH
+                {loading ? 'EXECUTING...' : 'EXECUTE_SEARCH'}
               </button>
             </form>
           </div>
@@ -173,14 +210,29 @@ export default function Home() {
               <h3 className="font-mono text-sm uppercase tracking-widest font-black">Data_Stream_Access</h3>
               <span className="text-[10px] font-mono text-[#63636E] animate-pulse">LOCKED_IN</span>
             </div>
-            <p className="text-[10px] font-mono text-[#44444E] uppercase">Viewing_Live_Result_Set_Buffer (Page {currentPage})</p>
+            <p className="text-[10px] font-mono text-[#44444E] uppercase">Live_Result_Set_Buffer</p>
           </div>
           <div className="text-[11px] font-mono text-[#63636E] bg-[#131316] p-2 border border-[#1F1F22]">
-            FOUND: <span className="text-[#E0E0E6]">{stats.count}</span>_NODES
+            LOADED: <span className="text-[#E0E0E6]">{ofertas.length}</span> / <span className="text-[#00FFB2]">{totalCount}</span>_NODES
           </div>
         </div>
 
-        {loading ? (
+        {/* ERROR STATE */}
+        {error ? (
+          <div className="border border-red-900/60 bg-red-900/10 p-8 text-center">
+            <div className="flex items-center justify-center gap-2 mb-3">
+              <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse"></div>
+              <span className="font-mono text-[11px] text-red-500 uppercase tracking-widest font-black">System_Alert</span>
+            </div>
+            <p className="font-mono text-sm text-red-400 mb-6">{error}</p>
+            <button 
+              onClick={() => fetchJobs()} 
+              className="px-6 py-2 border border-red-900 text-red-400 font-mono text-[10px] uppercase tracking-widest hover:bg-red-900/20 transition-all"
+            >
+              Retry_Connection
+            </button>
+          </div>
+        ) : loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <div key={i} className="h-48 bg-[#131316] border border-[#1F1F22] animate-pulse"></div>
@@ -233,7 +285,6 @@ export default function Home() {
                   </div>
 
                   <div className="flex flex-wrap gap-3 mt-auto pt-6 border-t border-[#1F1F22]/50">
-                    {/* Lógica para el Salario integrada con estética industrial */}
                     {job.salary_avg ? (
                       <div className="flex flex-col">
                         <span className="font-mono text-[9px] uppercase text-[#63636E] mb-1">Estimated_Salary</span>
@@ -250,7 +301,6 @@ export default function Home() {
                       </div>
                     )}
 
-                    {/* Etiqueta de Remoto */}
                     {job.remote && (
                       <div className="flex flex-col">
                         <span className="font-mono text-[9px] uppercase text-[#63636E] mb-1">Comm_Mode</span>
@@ -260,7 +310,6 @@ export default function Home() {
                       </div>
                     )}
 
-                    {/* Icono de navegación sutil */}
                     <div className="ml-auto flex items-center self-end pb-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00FFB2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M5 12h14M12 5l7 7-7 7"/>
@@ -271,60 +320,30 @@ export default function Home() {
               ))}
             </div>
 
-            {/* PAGINATION CONTROLS */}
-            <div className="mt-16 flex flex-col md:flex-row items-center justify-between gap-8 border-t border-[#1F1F22] pt-12">
-              <div className="font-mono text-[10px] text-[#44444E] uppercase tracking-widest">
-                Buffer_Index: <span className="text-[#63636E]">{(currentPage - 1) * pageSize + 1} - {Math.min(currentPage * pageSize, stats.count)}</span> OF <span className="text-[#00FFB2]">{stats.count}</span>
-              </div>
-
-              <div className="flex items-center gap-2">
+            {/* LOAD MORE (Infinite Scroll Button) */}
+            {nextPageUrl && (
+              <div className="mt-16 flex justify-center border-t border-[#1F1F22] pt-12">
                 <button 
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1 || loading}
-                  className="px-4 py-2 border border-[#1F1F22] font-mono text-[10px] uppercase tracking-widest hover:bg-[#131316] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                  onClick={loadMoreJobs}
+                  disabled={loadingMore}
+                  className="group px-10 py-4 bg-[#131316] border border-[#1F1F22] hover:border-[#00FFB2]/40 font-mono text-[11px] uppercase tracking-[0.15em] transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-4"
                 >
-                  &lt;&lt; PREV_BLOCK
-                </button>
-                
-                <div className="flex items-center gap-1 overflow-x-auto max-w-[200px] md:max-w-none scrollbar-hide">
-                  {[...Array(Math.min(5, totalPages))].map((_, i) => {
-                    // Simple pagination logic to show current + neighbors
-                    let pageNum = currentPage;
-                    if (currentPage <= 3) pageNum = i + 1;
-                    else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
-                    else pageNum = currentPage - 2 + i;
-
-                    if (pageNum <= 0 || pageNum > totalPages) return null;
-
-                    return (
-                      <button
-                        key={pageNum}
-                        onClick={() => handlePageChange(pageNum)}
-                        className={`w-8 h-8 flex items-center justify-center font-mono text-[10px] border transition-all ${
-                          currentPage === pageNum 
-                          ? 'bg-[#00FFB2] text-black border-transparent font-black shadow-[0_0_15px_rgba(0,255,178,0.3)]' 
-                          : 'border-[#1F1F22] text-[#63636E] hover:border-[#44444E]'
-                        }`}
-                      >
-                        {pageNum < 10 ? `0${pageNum}` : pageNum}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <button 
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages || loading}
-                  className="px-4 py-2 border border-[#1F1F22] font-mono text-[10px] uppercase tracking-widest hover:bg-[#131316] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                >
-                  NEXT_BLOCK &gt;&gt;
+                  {loadingMore ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-[#00FFB2] border-t-transparent rounded-full animate-spin"></div>
+                      <span className="text-[#63636E]">Loading_Next_Batch...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[#E0E0E6] group-hover:text-[#00FFB2] transition-colors">Stream_More_Nodes</span>
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#00FFB2" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="group-hover:translate-y-1 transition-transform">
+                        <path d="M12 5v14M5 12l7 7 7-7"/>
+                      </svg>
+                    </>
+                  )}
                 </button>
               </div>
-
-              <div className="font-mono text-[10px] text-[#44444E] uppercase">
-                Jump_To_Segment: <span className="text-[#00FFB2]">LOCKED</span>
-              </div>
-            </div>
+            )}
           </>
         )}
       </section>
@@ -375,7 +394,6 @@ export default function Home() {
           <div className="flex gap-6">
             <span>Privacy_Policy</span>
             <span>Terms_Of_Service</span>
-            <span>Local_Time: 14:32_UTC</span>
           </div>
         </div>
       </footer>

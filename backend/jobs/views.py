@@ -57,7 +57,7 @@ class JobListView(ListAPIView):
         basado en los parámetros de la URL (request.query_params).
         """
         # 1. Empezamos con todas las ofertas ordenadas por fecha
-        queryset = JobOffer.objects.all().order_by('-posted_date')
+        queryset = JobOffer.objects.all().order_by('-posted_date', 'id')
 
         # 2. Capturamos los parámetros de la URL (si existen)
         search_query = self.request.query_params.get('q', None)
